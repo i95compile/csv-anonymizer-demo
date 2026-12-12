@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Blocks fetch, XHR, WebSocket and form submissions from this page. -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>CSV Anonymizer</title>
+  <meta name="description" content="Replace, mask or randomize personal data in CSV files, entirely in your browser.">
+  <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>
+    .demo-banner { background: #0f4a3c; color: #fff; font-size: 13px; line-height: 1.4; text-align: center; padding: 8px 16px; letter-spacing: .01em; }
+    .demo-banner strong { font-weight: 650; letter-spacing: .06em; }
+    @media (max-width: 520px) { .demo-banner { font-size: 12px; padding: 7px 12px; } }
+  </style>
+</head>
+<body>
+  <div class="demo-banner" role="note"><strong>LIVE DEMO</strong> — Your files stay on your device. Nothing is uploaded.</div>
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <div class="brand">
+        <img src="assets/img/icon.svg" alt="" width="28" height="28">
+        <span>CSV Anonymizer</span>
+      </div>
+      <p class="local-note">Files are processed on this device</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript><div class="alert alert-error"><div><strong>JavaScript is turned off</strong><p>Turn it on to use CSV Anonymizer.</p></div></div></noscript>
+
+    <div id="alert" class="alert" role="alert" hidden>
+      <div><strong id="alert-title"></strong><p id="alert-text"></p></div>
+      <button type="button" id="alert-close" class="btn btn-quiet btn-small">Dismiss</button>
+    </div>
+
+    <!-- Empty state -->
+    <section id="view-empty" class="empty">
+      <div class="intro">
+        <h1>Take the personal data out of a CSV</h1>
+        <p>Choose the columns to change and how to change them. Check the result before you download it.</p>
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M23 4H10a3 3 0 0 0-3 3v26a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V14z"/><path d="M23 4v10h10M20 30V19M15.5 23.5 20 19l4.500 4.500"/>
+        </svg>
+        <p class="drop-title">Drop a CSV file here</p>
+        <input type="file" id="file" class="sr-only" accept=".csv,text/csv" tabindex="-1" aria-hidden="true">
+        <div class="drop-actions">
+          <button type="button" id="choose" class="btn btn-primary">Choose file</button>
+          <button type="button" id="sample" class="btn">Try sample data</button>
+        </div>
+        <p class="muted small">UTF-8 CSV with a header row, up to 50 MB</p>
+      </div>
+
+      <table class="methods">
+        <caption>Four ways to change a column</caption>
+        <thead><tr><th scope="col">Method</th><th scope="col">Original</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Consistent fake<small>Same input, same replacement</small></th><td>maria.lopez@acme.test</td><td><mark>emma.clark482@example.com</mark></td></tr>
+          <tr><th scope="row">Mask<small>Keeps part of the original</small></th><td>(212) 555-7788</td><td><mark>(***) ***-7788</mark></td></tr>
+          <tr><th scope="row">Fixed value<small>One value for every row</small></th><td>14 Elm Road</td><td><mark>REDACTED</mark></td></tr>
+          <tr><th scope="row">Random<small>New value for every row</small></th><td>AC-1041</td><td><mark>QT-9083</mark></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Loading state -->
+    <section id="view-loading" class="loading" role="status" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="drop-title">Reading <span id="loading-name"></span></p>
+      <p class="muted small">Large files can take a few seconds.</p>
+    </section>
+
+    <!-- Workspace -->
+    <section id="view-work" hidden>
+      <div class="filebar">
+        <div class="filebar-text">
+          <h1 id="file-name" tabindex="-1"></h1>
+          <p id="file-meta" class="muted small"></p>
+        </div>
+        <button type="button" id="reset" class="btn">Reset</button>
+      </div>
+
+      <div class="grid">
+        <section class="panel columns" aria-labelledby="h-columns">
+          <div class="panel-head">
+            <div>
+              <h2 id="h-columns">Columns</h2>
+              <p class="muted small">Tick the ones to anonymize.</p>
+            </div>
+            <button type="button" id="select-suggested" class="btn btn-small" hidden></button>
+          </div>
+          <ul id="column-list" class="column-list"></ul>
+          <label class="check keep-empty">
+            <input type="checkbox" id="keep-empty" checked>
+            <span>Leave empty cells empty</span>
+          </label>
+        </section>
+
+        <div class="side">
+          <section class="panel" aria-labelledby="h-preview">
+            <div class="panel-head">
+              <div>
+                <h2 id="h-preview">Preview</h2>
+                <p id="preview-note" class="muted small"></p>
+              </div>
+              <div class="segmented" role="radiogroup" aria-label="Preview version">
+                <label><input type="radio" name="view" value="result" checked><span>Result</span></label>
+                <label><input type="radio" name="view" value="original"><span>Original</span></label>
+              </div>
+            </div>
+            <div id="table-scroll" class="table-scroll" tabindex="0" role="region" aria-labelledby="h-preview">
+              <table id="preview" class="data"></table>
+            </div>
+          </section>
+
+          <section class="panel export" aria-labelledby="h-export">
+            <h2 id="h-export">Export</h2>
+            <p id="export-summary" class="summary"></p>
+            <p id="export-warning" class="notice" hidden></p>
+            <fieldset class="formulas">
+              <legend>Cells that look like formulas</legend>
+              <label class="option">
+                <input type="radio" name="formulas" value="protect" checked aria-describedby="protect-help">
+                <span>Protect (recommended)
+                  <small id="protect-help">Adds an apostrophe (') before headers and cells starting with =, +, - or @, so spreadsheet apps are less likely to run them. This modifies those values in every column, including phone numbers like +44 20 7946 0958. Plain numbers like -12.5 are not modified.</small></span>
+              </label>
+              <label class="option">
+                <input type="radio" name="formulas" value="preserve" aria-describedby="preserve-help">
+                <span>Preserve original values
+                  <small id="preserve-help">Adds nothing. Columns you did not select are exported exactly as they are. A spreadsheet app may run formulas in the file.</small></span>
+              </label>
+            </fieldset>
+            <form id="export-form" novalidate>
+              <div class="field grow">
+                <label for="filename">File name</label>
+                <input type="text" id="filename" autocomplete="off" spellcheck="false" aria-describedby="filename-error">
+              </div>
+              <button type="submit" id="export" class="btn btn-primary">Download CSV</button>
+            </form>
+            <p id="filename-error" class="field-error" role="alert"></p>
+            <p id="export-status" class="status" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <aside class="limits" aria-labelledby="h-limits">
+      <h2 id="h-limits">Before you share the result</h2>
+      <p>Anonymization is not guaranteed to be irreversible. People can sometimes be identified from masked values, from columns you did not anonymize, or by combining the file with other data.</p>
+      <p>This tool does not make a file compliant with GDPR, HIPAA, CCPA or any other privacy regulation. Review the exported file yourself, and get qualified advice where the law applies.</p>
+    </aside>
+  </main>
+
+  <script src="assets/js/csv.js"></script>
+  <script src="assets/js/transform.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
